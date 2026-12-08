@@ -1,0 +1,47 @@
+# Ghostty config (migrated from ~/.config/alacritty/alacritty.toml)
+# 再読み込み: Ctrl+Shift+,  (ファイル変更の自動反映はなし)
+# 全オプション: ghostty +show-config --default --docs
+
+# ====================== WINDOW ======================
+# 起動時に最大化
+maximize = true
+
+# ウィンドウ周りのパディング (既定は 2)
+window-padding-x = 0
+window-padding-y = 0
+
+# ====================== SCROLLING ======================
+# スクロールバックの最大行数 (おおよそ)
+scrollback-limit-lines = 10000
+
+# ====================== FONT ======================
+# 太字は同ファミリから自動選択
+font-family = "HackGen Console NF"
+font-size = 13
+
+# ====================== COLORS ======================
+# 16色パレットは Ghostty 既定 (= Alacritty 既定と同値) を使用
+foreground = #f0f0f0
+background = #101010
+
+# ====================== CURSOR ======================
+# 非フォーカス時の中抜きは Ghostty の既定動作
+cursor-style = block
+cursor-style-blink = false
+
+# ====================== CLIPBOARD (OSC 52) ======================
+clipboard-read = allow
+clipboard-write = allow
+
+# ====================== MOUSE ======================
+mouse-hide-while-typing = true
+
+# ====================== KEYBOARD ======================
+# Copy/Paste (Ctrl+Shift+C/V), Ctrl+-, Ctrl+0 は既定で同等
+keybind = ctrl+semicolon=increase_font_size:1
+
+# CSI u シーケンス送信 (既定の ctrl+enter=全画面, ctrl+tab / ctrl+shift+tab=タブ移動 を上書き)
+keybind = shift+enter=text:\x1b[13;2u
+keybind = ctrl+enter=text:\x1b[13;5u
+keybind = ctrl+tab=text:\x1b[9;5u
+keybind = ctrl+shift+tab=text:\x1b[9;6u

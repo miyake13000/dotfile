@@ -17,7 +17,7 @@ usage:
 	@echo "  tmux      (make setup-tmux      / no need to update)"
 	@echo "  anyenv    (make setup-lang      / update-lang)"
 	@echo "  git       (make setup-git       / update-git)"
-	@echo "  alacritty (make setup-alacritty / update-alacritty)"
+	@echo "  ghostty   (make setup-ghostty   / no need to update)"
 	@echo
 
 check-command:
@@ -29,7 +29,7 @@ check-command:
 	@which tmux   > /dev/null || (echo "Install tmux"   ; exit 1)
 	@[ -e $(BINSTALL_PATH) ] > /dev/null || $(BINSTALL_INSTALL)
 
-setup: setup-zsh setup-nvim setup-tmux setup-git setup-lang setup-alacritty
+setup: setup-zsh setup-nvim setup-tmux setup-git setup-lang setup-ghostty
 
 setup-zsh: check-command
 	mkdir -p ~/.config
@@ -67,9 +67,9 @@ endif
 	ln -sf ~/.anyenv/bin/anyenv ~/.local/bin/anyenv
 	~/.anyenv/bin/anyenv install --force-init
 
-setup-alacritty: check-command
-	mkdir -p ~/.config/alacritty
-	ln -sf $(CWD)/alacritty/alacritty.toml ~/.config/alacritty/alacritty.toml
+setup-ghostty: check-command
+	mkdir -p ~/.config/ghostty
+	ln -sf $(CWD)/ghostty/config.ghostty ~/.config/ghostty/config.ghostty
 
 setup-git: check-command
 	cat $(CWD)/git/gitconfig >> ~/.gitconfig
