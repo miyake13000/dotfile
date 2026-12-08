@@ -23,13 +23,18 @@ font-family = "HackGen Console NF"
 font-size = 13
 
 # ====================== COLORS ======================
-# 16色パレットは Ghostty 既定 (= Alacritty 既定と同値) を使用
+theme = GitHub Dark High Contrast
+
 foreground = #f0f0f0
 background = #101010
 
+# カーソルを白に (カーソル下の文字は背景色)
+cursor-color = #ffffff
+cursor-text = #101010
+
 # ====================== CURSOR ======================
 # 非フォーカス時の中抜きは Ghostty の既定動作
-cursor-style = block
+cursor-style = block_hollow
 cursor-style-blink = false
 
 # ====================== CLIPBOARD (OSC 52) ======================
