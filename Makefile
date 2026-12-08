@@ -70,6 +70,7 @@ endif
 setup-ghostty: check-command
 	mkdir -p ~/.config/ghostty
 	ln -sf $(CWD)/ghostty/config.ghostty ~/.config/ghostty/config.ghostty
+	ln -sf $(CWD)/ghostty/style.css ~/.config/ghostty/style.css
 
 setup-git: check-command
 	cat $(CWD)/git/gitconfig >> ~/.gitconfig

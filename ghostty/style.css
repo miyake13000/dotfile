@@ -1,0 +1,36 @@
+/* Ghostty GTK custom CSS: タイトルバー (headerbar) を細くする */
+/*
+ * libadwaita 既定では高さ 46-47px. 内訳は概ね
+ *   内側 box の padding (上 6px + 下 7px)
+ *   + ウィンドウボタン (button padding 5px + image padding 4px + アイコン 16px)
+ * なので, headerbar の min-height だけ下げても縮まない.
+ */
+
+headerbar,
+toolbarview > .top-bar headerbar,
+window:not(.ssd-frame) > .titlebar headerbar {
+  min-height: 0;
+}
+
+/* 内側の余白 (既定: 6px 7px 7px 7px) */
+headerbar > windowhandle > box {
+  padding: 2px 4px;
+}
+
+/* タブ追加・メニューなどのボタン (既定: min-height 24px, padding 5px) */
+headerbar button {
+  min-height: 0;
+  min-width: 0;
+  padding: 2px 4px;
+}
+
+/* 閉じる・最小化などのウィンドウボタン */
+windowcontrols > button {
+  min-height: 0;
+  min-width: 0;
+  padding: 1px;
+}
+
+windowcontrols > button > image {
+  padding: 2px;
+}

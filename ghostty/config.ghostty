@@ -10,6 +10,9 @@ maximize = true
 window-padding-x = 0
 window-padding-y = 0
 
+# タイトルバーを細くする CSS (style.css)
+gtk-custom-css = ~/.config/ghostty/style.css
+
 # ====================== SCROLLING ======================
 # スクロールバックの最大行数 (おおよそ)
 scrollback-limit-lines = 10000
@@ -32,6 +35,8 @@ cursor-style-blink = false
 # ====================== CLIPBOARD (OSC 52) ======================
 clipboard-read = allow
 clipboard-write = allow
+# コピー時の画面下の通知 (トースト) を出さない
+app-notifications = no-clipboard-copy
 
 # ====================== MOUSE ======================
 mouse-hide-while-typing = true
