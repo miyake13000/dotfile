@@ -60,10 +60,11 @@ vim.opt.number = true
 -- vim.opt.relativenumber = true
 -- カーソルラインをハイライト
 vim.opt.cursorline = true
--- バックスペースキーの有効化
-vim.opt.backspace = 'indent,eol,start'
 -- popup を透過する
 vim.opt.pumblend = 10
+-- フローティングウィンドウ・ポップアップメニューの枠線
+vim.opt.winborder = 'single'
+vim.opt.pumborder = 'single'
 -- マウスでカーソル移動とスクロール
 vim.opt.mouse = 'a'
 -- 画面上でタブ文字が占める幅
@@ -85,6 +86,9 @@ vim.opt.scrolloff = vim.g.scrolloff_default
 
 -- Tex の filetype を設定
 vim.g.tex_flavor = 'latex'
+
+-- [実験的] メッセージ・cmdline を新しい UI (ui2) で表示する
+pcall(function() require('vim._core.ui2').enable({}) end)
 
 
 -----------------------------------------------------------
@@ -137,30 +141,55 @@ set_keymap('n', '<C-Tab>', ':bn<CR>', opts)
 set_keymap('n', '<C-S-Tab>', ':bp<CR>', opts)
 set_keymap('n', 'H', ':bp<CR>', opts)
 set_keymap('n', 'L', ':bn<CR>', opts)
--- window の切替
-set_keymap('n', '<C-h>', '<C-w>W', opts)
-set_keymap('n', '<C-l>', '<C-w>w', opts)
 -- Windows を閉じる
 set_keymap('n', '<leader>q', '<C-w>q', opts)
 
 -- LightMode の場合は q で全てのウィンドウを閉じる
 if IsLightMode then
     set_keymap('n', 'q', '<Cmd>qa!<CR>', opts)
+else
+    -- マクロ用キーバインド
+    --   q: 記録の開始/終了，@: 再生，cq: 内容の確認
+    local macro_reg = 'q'
+    vim.keymap.set('n', 'q', function()
+        return vim.fn.reg_recording() == '' and ('q' .. macro_reg) or 'q'
+    end, { expr = true, desc = 'Macro: start/stop recording' })
+    vim.keymap.set('n', '@', '@' .. macro_reg, { desc = 'Macro: play' })
+    vim.keymap.set('n', 'cq', function()
+        vim.notify(vim.fn.keytrans(vim.fn.getreg(macro_reg)), vim.log.levels.INFO, { title = 'Macro @' .. macro_reg })
+    end, { desc = 'Macro: show content' })
+
+    -- キーバインド上書きのため退避
+    vim.keymap.set('n', '<leader>@', '@:', { desc = 'Repeat last Ex command' })
+
+    -- マクロの開始・終了を通知
+    local macro_group = vim.api.nvim_create_augroup('MacroNotify', { clear = true })
+    vim.api.nvim_create_autocmd('RecordingEnter', {
+        group = macro_group,
+        callback = function()
+            vim.notify('Recording @' .. vim.fn.reg_recording(), vim.log.levels.INFO, { title = 'Macro' })
+        end,
+    })
+    vim.api.nvim_create_autocmd('RecordingLeave', {
+        group = macro_group,
+        callback = function()
+            local ev = vim.v.event
+            vim.notify(('Recorded @%s: %s'):format(ev.regname, vim.fn.keytrans(ev.regcontents)),
+                vim.log.levels.INFO, { title = 'Macro' })
+        end,
+    })
 end
 
 -- LSP 用の Keybindings
 local lsp_keybindings = function(client, bufnr)
-    local opts_lsp = { noremap = true, silent = true }
     vim.keymap.set('n', 'gd', vim.lsp.buf.definition, { buffer = bufnr, silent = true, desc = 'LSP: go to definition' })
-    vim.keymap.set('n', 'grr', vim.lsp.buf.references, { buffer = bufnr, silent = true, desc = 'LSP: references' })
-    vim.keymap.set('n', 'grn', vim.lsp.buf.rename, { buffer = bufnr, silent = true, desc = 'LSP: rename' })
-    vim.keymap.set({ 'n', 'v' }, 'gra', vim.lsp.buf.code_action, { buffer = bufnr, silent = true, desc = 'LSP: code action' })
     vim.keymap.set('n', 'gs', vim.lsp.buf.hover, { buffer = bufnr, silent = true, desc = 'LSP: hover' })
+    -- diagnostic の内容は virtual_lines (current_line) で表示されるので float は開かない
     vim.keymap.set('n', 'g]', function()
-      vim.diagnostic.jump({ count = 1, float = true })
+      vim.diagnostic.jump({ count = 1 })
     end, { buffer = bufnr, silent = true, desc = 'Diagnostic: next' })
     vim.keymap.set('n', 'g[', function()
-      vim.diagnostic.jump({ count = -1, float = true })
+      vim.diagnostic.jump({ count = -1 })
     end, { buffer = bufnr, silent = true, desc = 'Diagnostic: previous' })
 end
 
@@ -219,7 +248,7 @@ vim.api.nvim_create_user_command(
 -- plugin settings
 -----------------------------------------------------------
 local lazypath = vim.fn.stdpath('data') .. '/lazy/lazy.nvim'
-if not vim.loop.fs_stat(lazypath) then
+if not vim.uv.fs_stat(lazypath) then
     vim.fn.system({
         'git',
         'clone',
@@ -245,6 +274,36 @@ local lazy_opt = {
 
 require('lazy').setup({
     -----------------------------------------------------------
+    -- Plugin Development
+    -----------------------------------------------------------
+    {
+        dir = "~/git/rapper",
+        build = "cargo build --release",
+        opts = {
+            -- rapper の実行ファイル（nil なら自動で探す）
+            cmd = nil,
+            -- 規定幅（バッファごとに vim.b.rapper_width で上書き可）
+            width = 70,
+            -- 句読点のぶら下げ: "over" | "off"
+            hang = "over",
+            -- 曖昧幅文字（○ ※ … など）の幅
+            ambiwidth = 2,
+            -- 項目記号や禁則文字を変える JSON（下記）
+            config_file = nil,
+            -- 自動で有効化するファイル
+            filetypes = { "mail", "text" },
+            -- <CR> で詰め直す
+            auto_reflow_on_newline = true,
+            -- 入力中に詰め直す
+            auto_wrap = true,
+            -- 自動で検査する
+            lint = true,
+            -- 自動検査をトリガーするイベント
+            lint_events = { "BufWritePost", "TextYankPost" },
+        }
+    },
+
+    -----------------------------------------------------------
     -- colorscheme
     -----------------------------------------------------------
     {
@@ -265,8 +324,10 @@ require('lazy').setup({
         end
     }, {
         -- light mode 用 colorscheme
+        -- :colorscheme で指定されたときに lazy.nvim が自動で読み込む
+        -- (cmd で ColorSchemeToggle を指定すると自作コマンドが上書きされて消える)
         "folke/tokyonight.nvim",
-        cmd = { 'ColorSchemeToggle' },
+        lazy = true,
         opts = {},
     },
     -----------------------------------------------------------
@@ -331,18 +392,21 @@ require('lazy').setup({
         -- Whitespace を強調
         'ntpeters/vim-better-whitespace',
         cond = not IsLightMode,
-        event = 'VeryLazy',
-        config = function()
+        -- BufWinEnter/FileType で有効化されるので，それより前の BufReadPre で読み込む
+        -- (VeryLazy だと起動時に開いたファイルが強調されない)
+        event = { 'BufReadPre', 'BufNewFile' },
+        init = function()
             vim.g.better_whitespace_filetypes_blacklist = {
                 'diff', 'qf', 'help', 'snacks_dashboard'
             }
-            vim.api.nvim_set_hl(0, 'ExtraWhitespace', { bg = '#CF572D' })
+            -- colorscheme 変更時の HL 変更を防止
+            vim.g.better_whitespace_guicolor = '#CF572D'
         end
     }, {
         -- latex 用エコシステム
         'lervag/vimtex',
-        ft = 'tex',
-        config = function()
+        lazy = false, -- 公式の推奨
+        init = function()
             -- tex ファイルコンパイル時に pdf を開くビューワー
             if IsWSL then
                 vim.g.vimtex_view_general_viewer = 'wsl-open'
@@ -356,23 +420,10 @@ require('lazy').setup({
             vim.g.vimtex_syntax_enabled = 0
         end
     }, {
-        -- スニペット
-        'hrsh7th/vim-vsnip',
-        cond = not IsLightMode,
-        event = 'InsertEnter',
-        dependencies = {
-            'hrsh7th/vim-vsnip-integ',
-            'rafamadriz/friendly-snippets'
-        },
-        config = function()
-            -- スニペットの保存先
-            vim.g.vsnip_snippet_dir = vim.fn.stdpath('data') .. '/snip'
-        end
-    }, {
         -- not Writable なファイルを変更できるようにする
         'lambdalisue/vim-suda',
         cond = not IsLightMode,
-        event = "BufReadPre",
+        lazy = false, -- 読込権限不足への対応に必須
         init = function()
             vim.g.suda_smart_edit = 1
         end,
@@ -423,7 +474,7 @@ require('lazy').setup({
         -- 言語ごとの閉じ記号を自動で補完する
         "RRethy/nvim-treesitter-endwise",
         cond = not IsLightMode,
-        vent = "InsertEnter",
+        event = { 'BufReadPre', 'BufNewFile' },
     }, {
         -- 1行/複数行の関数引数を展開/折りたたむ
         'Wansmer/treesj',
@@ -437,7 +488,8 @@ require('lazy').setup({
     }, {
         -- markdown のプレビューを表示する
         'iamcco/markdown-preview.nvim',
-        cmd = { 'MarkdownPreview' },
+        ft = { 'markdown' },
+        cmd = { 'MarkdownPreview', 'MarkdownPreviewStop', 'MarkdownPreviewToggle' },
         build = function()
             vim.fn["mkdp#util#install"]()
         end,
@@ -464,11 +516,7 @@ require('lazy').setup({
         -- タイムアウトするとマッピング一覧を表示する
         'folke/which-key.nvim',
         event = 'VeryLazy',
-        config = function()
-            require('which-key').setup()
-            vim.o.timeout = true
-            vim.o.timeoutlen = 1000
-        end,
+        opts = {},
     }, {
         -- Git の状態を表示
         'lewis6991/gitsigns.nvim',
@@ -498,24 +546,26 @@ require('lazy').setup({
     }, {
         -- f を高機能にする
         'smoka7/hop.nvim',
-        event = 'VeryLazy',
-        config = function()
-            local hop = require('hop')
-            local directions = require('hop.hint').HintDirection
-            vim.keymap.set('', 'f',
-            function() hop.hint_char1({ direction = directions.AFTER_CURSOR, current_line_only = true }) end,
-            { remap = true })
-            vim.keymap.set('', 'F',
-            function() hop.hint_char1({ direction = directions.BEFORE_CURSOR, current_line_only = true }) end,
-            { remap = true })
-            vim.keymap.set('', 't',
-            function() hop.hint_char1({ direction = directions.AFTER_CURSOR, current_line_only = false }) end,
-            { remap = true })
-            vim.keymap.set('', 'T',
-            function() hop.hint_char1({ direction = directions.BEFORE_CURSOR, current_line_only = false }) end,
-            { remap = true })
-            hop.setup()
-        end,
+        -- f/F/t/T を最初に押したときに読み込む
+        keys = (function()
+            local function hint(after, current_line_only)
+                return function()
+                    local directions = require('hop.hint').HintDirection
+                    require('hop').hint_char1({
+                        direction = after and directions.AFTER_CURSOR or directions.BEFORE_CURSOR,
+                        current_line_only = current_line_only,
+                    })
+                end
+            end
+            local modes = { 'n', 'x', 'o' }
+            return {
+                { 'f', hint(true, true), mode = modes, desc = 'Hop: char (line, forward)' },
+                { 'F', hint(false, true), mode = modes, desc = 'Hop: char (line, backward)' },
+                { 't', hint(true, false), mode = modes, desc = 'Hop: char (forward)' },
+                { 'T', hint(false, false), mode = modes, desc = 'Hop: char (backward)' },
+            }
+        end)(),
+        opts = {},
     }, {
         -- buffer line プラグイン
         'akinsho/bufferline.nvim',
@@ -528,7 +578,8 @@ require('lazy').setup({
     }, {
         -- 行番号を打つと peek する
         'nacro90/numb.nvim',
-        event = 'VeryLazy',
+        -- コマンドラインでしか使わない
+        event = 'CmdlineEnter',
         opts = {},
     }, {
         -- vim 上で翻訳する
@@ -540,24 +591,9 @@ require('lazy').setup({
     }, {
         -- Markdown ファイルの見た目を豪華に
         'MeanderingProgrammer/render-markdown.nvim',
-        ft = { "markdown", "Avante" },
+        ft = { "markdown" },
         opts = {
-            file_types = { "markdown", "Avante" },
-        },
-    }, {
-        -- Swagger File を可視化する
-        "vinnymeller/swagger-preview.nvim",
-        cmd = { "SwaggerPreview", "SwaggerPreviewStop", "SwaggerPreviewToggle" },
-        build = "npm i",
-        opts = {},
-    }, {
-        -- Macro の開始，内容を notify で表示する
-        "chrisgrieser/nvim-recorder",
-        cond = not IsLightMode,
-        opts = {
-            mapping = {
-                switchSlot = "Q"
-            }
+            file_types = { "markdown" },
         },
     }, {
         -- mode にあわせて CursorLineNr の highlight を変更する
@@ -625,7 +661,7 @@ require('lazy').setup({
                 timeout = 3000,
             },
 
-            termnal = { enabled = false },
+            terminal = { enabled = false },
             statuscolumn = { enabled = false },
         },
         keys = {
@@ -662,174 +698,74 @@ require('lazy').setup({
         },
     },
     -----------------------------------------------------------
-    -- AI Boost
-    -----------------------------------------------------------
-    {
-        -- AI 補完
-        "zbirenbaum/copilot.lua",
-        cond = not IsLightMode,
-        event = 'InsertEnter',
-        opts = {
-            suggestion = { enabled = false },
-            panel = { enabled = false },
-        }
-    }, {
-        "yetone/avante.nvim",
-        -- if you want to build from source then do `make BUILD_FROM_SOURCE=true`
-        -- ⚠️ must add this setting! ! !
-        build = vim.fn.has("win32") ~= 0
-        and "powershell -ExecutionPolicy Bypass -File Build.ps1 -BuildFromSource false"
-        or "make",
-        event = "VeryLazy",
-        version = false, -- Never set this value to "*"! Never!
-        ---@module 'avante'
-        ---@type avante.Config
-        opts = {
-            provider = "codex",
-            acp_providers = {
-                ["codex"] = {
-                    command = "codex-acp",
-                    args = {},
-                    env = {
-                        NODE_NO_WARNINGS = "1",
-                        OPENAI_API_KEY = os.getenv("OPENAI_API_KEY"),
-                    },
-                },
-            },
-        },
-        dependencies = {
-            "nvim-lua/plenary.nvim",
-            "MunifTanjim/nui.nvim",
-            "ColinKennedy/mega.cmdparse",
-            "ColinKennedy/mega.logging",
-        },
-    },
-    -----------------------------------------------------------
     -- completion plugins
     -----------------------------------------------------------
     {
-        -- copilot.lua の nvim-cmp ソース
-        "zbirenbaum/copilot-cmp",
-        cond = not IsLightMode,
-        event = 'InsertEnter',
-        dependencies = {"zbirenbaum/copilot.lua"},
-        config = function()
-            require("copilot_cmp").setup()
-        end
-    }, {
         -- Completion
-        'hrsh7th/nvim-cmp',
+        'saghen/blink.cmp',
         cond = not IsLightMode,
-        event = {'InsertEnter', 'CmdlineEnter'},
-        dependencies = {
-            'hrsh7th/cmp-nvim-lsp',
-            'hrsh7th/cmp-path',
-            'hrsh7th/cmp-buffer',
-            'hrsh7th/cmp-cmdline',
-            'hrsh7th/cmp-vsnip',
-            'hrsh7th/cmp-calc',
-            'hrsh7th/vim-vsnip',
-            'zbirenbaum/copilot-cmp',
-            "onsails/lspkind.nvim",
+        version = '1.*',
+        event = { 'InsertEnter', 'CmdlineEnter' },
+        dependencies = { 'rafamadriz/friendly-snippets' },
+        ---@module 'blink.cmp'
+        ---@type blink.cmp.Config
+        opts = {
+            keymap = {
+                preset = 'none',
+                ['<Tab>'] = { 'select_next', 'snippet_forward', 'show', 'fallback' },
+                ['<S-Tab>'] = { 'select_prev', 'snippet_backward', 'fallback' },
+                ['<C-s>'] = { 'show', 'show_documentation', 'hide_documentation' },
+                ['<C-c>'] = { 'cancel', 'fallback' },
+                -- 候補を選択しているときだけ確定する
+                ['<CR>'] = { 'accept', 'fallback' },
+                -- 未選択なら先頭の候補で確定する
+                ['<S-CR>'] = { 'select_and_accept', 'fallback' },
+                ['<C-n>'] = { 'select_next', 'fallback' },
+                ['<C-p>'] = { 'select_prev', 'fallback' },
+                ['<C-b>'] = { 'scroll_documentation_up', 'fallback' },
+                ['<C-f>'] = { 'scroll_documentation_down', 'fallback' },
+            },
+            completion = {
+                list = { selection = { preselect = false, auto_insert = true } },
+                menu = {
+                    border = 'single',
+                    draw = {
+                        columns = { { 'kind_icon' }, { 'label', 'label_description', gap = 1 }, { 'kind' } },
+                    },
+                },
+                documentation = {
+                    auto_show = true,
+                    auto_show_delay_ms = 200,
+                    window = { border = 'single' },
+                },
+            },
+            signature = { enabled = true, window = { border = 'single' } },
+            snippets = { preset = 'default' },
+            sources = {
+                default = { 'lazydev', 'lsp', 'path', 'snippets', 'buffer' },
+                providers = {
+                    lazydev = {
+                        name = 'LazyDev',
+                        module = 'lazydev.integrations.blink',
+                        score_offset = 100,
+                    },
+                    buffer = { min_keyword_length = 3 },
+                    snippets = {
+                        opts = {
+                            -- 自作スニペット (dotfile の vim/snip へのリンク)
+                            search_paths = { vim.fn.stdpath('data') .. '/snip' },
+                            -- global.json を全 filetype で使う
+                            global_snippets = { 'all', 'global' },
+                        },
+                    },
+                },
+            },
+            cmdline = {
+                keymap = { preset = 'cmdline' },
+                completion = { menu = { auto_show = true } },
+            },
         },
-        config = function()
-            vim.opt.completeopt = 'menu,menuone,noselect'
-            local cmp = require('cmp')
-            local feedkey = function(key, mode)
-                vim.api.nvim_feedkeys(vim.api.nvim_replace_termcodes(key, true, true, true), mode, true)
-            end
-            local has_words_before = function()
-                unpack = unpack or table.unpack
-                local line, col = unpack(vim.api.nvim_win_get_cursor(0))
-                return col ~= 0 and
-                vim.api.nvim_buf_get_lines(0, line - 1, line, true)[1]:sub(col, col):match("%s") == nil
-            end
-
-            cmp.setup({
-                snippet = {
-                    expand = function(args)
-                        vim.fn['vsnip#anonymous'](args.body)
-                    end,
-                },
-                window = {
-                    completion = cmp.config.window.bordered(),
-                    documentation = cmp.config.window.bordered(),
-                },
-                mapping = cmp.mapping.preset.insert({
-                    ["<Tab>"] = cmp.mapping(function(fallback)
-                        if cmp.visible() then
-                            cmp.select_next_item()
-                        elseif vim.fn["vsnip#available"](1) == 1 then
-                            feedkey("<Plug>(vsnip-expand-or-jump)", "")
-                        elseif has_words_before() then
-                            cmp.complete()
-                        else
-                            fallback()
-                        end
-                    end, { 'i', 's' }),
-                    ["<S-Tab>"] = cmp.mapping(function()
-                        if cmp.visible() then
-                            cmp.select_prev_item()
-                        elseif vim.fn["vsnip#jumpable"](-1) == 1 then
-                            feedkey("<Plug>(vsnip-jump-prev)", "")
-                        end
-                    end, { "i", "s" }),
-                    ['<C-s>'] = cmp.mapping.complete(),
-                    ['<C-c>'] = cmp.mapping.abort(),
-                    ["<CR>"] = cmp.mapping({
-                        i = function(fallback)
-                            if cmp.visible() and cmp.get_active_entry() then
-                                cmp.confirm({ behavior = cmp.ConfirmBehavior.Replace, select = false })
-                            else
-                                fallback()
-                            end
-                        end,
-                        s = cmp.mapping.confirm({ select = true }),
-                        c = cmp.mapping.confirm({ behavior = cmp.ConfirmBehavior.Replace, select = false }),
-                    }),
-                    ["<S-CR>"] = cmp.mapping({
-                        i = cmp.mapping.confirm({ behavior = cmp.ConfirmBehavior.Replace, select = true }),
-                        s = cmp.mapping.confirm({ select = true }),
-                        c = cmp.mapping.confirm({ behavior = cmp.ConfirmBehavior.Replace, select = true }),
-                    }),
-                }),
-                sources = cmp.config.sources({
-                    { name = 'nvim_lsp' },
-                    { name = 'vsnip' },
-                    { name = 'path' },
-                    { name = 'buffer',  keyword_length = 3 },
-                    { name = 'copilot' },
-                    { name = 'calc' },
-                    { name = "lazydev", group_index = 0 },
-                }),
-                formatting = {
-                    fields = { "kind", "abbr", "menu" },
-                    format = function(entry, vim_item)
-                        local kind = require("lspkind").cmp_format({ mode = "symbol_text", maxwidth = 50 })(entry, vim_item)
-                        local strings = vim.split(kind.kind, "%s", { trimempty = true })
-                        kind.kind = " " .. (strings[1] or "") .. " "
-                        kind.menu = "    (" .. (strings[2] or "") .. ")"
-
-                        return kind
-                    end,
-                },
-            })
-
-            cmp.setup.cmdline('/', {
-                mapping = cmp.mapping.preset.cmdline(),
-                sources = {
-                    { name = 'buffer' }
-                }
-            })
-
-            cmp.setup.cmdline(':', {
-                mapping = cmp.mapping.preset.cmdline(),
-                sources = cmp.config.sources({
-                    { name = 'path' },
-                    { name = 'cmdline' }
-                })
-            })
-        end
+        opts_extend = { 'sources.default' },
     },
     -----------------------------------------------------------
     -- Adapter Plugins
@@ -841,7 +777,7 @@ require('lazy').setup({
         event = { 'BufReadPre', 'BufNewFile'},
         config = function()
             vim.lsp.config("*", {
-                capabilities = require("cmp_nvim_lsp").default_capabilities(),
+                capabilities = require("blink.cmp").get_lsp_capabilities(),
             })
         end,
     }, {
@@ -876,7 +812,7 @@ require('lazy').setup({
         -- Rust 用 LSP
         'mrcjkb/rustaceanvim',
         cond = not IsLightMode,
-        ft = {'rust'},
+        lazy = false, -- 公式の推奨
     }, {
         -- Flutter 用統合開発環境
         'nvim-flutter/flutter-tools.nvim',
@@ -982,35 +918,21 @@ if not IsLightMode then
         vim.notify(string.format("Inlay Hint: %s", vim.lsp.inlay_hint.is_enabled()))
     end, {})
 
-    -- diagnostic の行末→非表示，フロート表示→ボーダー付表示
+    -- diagnostic の行末表示を無効，カーソル行の diagnostic のみ virtual_lines で表示
+    local diagnostic_virtual_lines = { current_line = true }
     vim.diagnostic.config({
         virtual_text = false,
-        float = {
-            border = "single",
-            focusable = false,
-        },
+        virtual_lines = diagnostic_virtual_lines,
+        float = { focusable = false },
     })
 
-    -- diagnostic のフロート表示をカーソル位置に追従させる
-    vim.g.show_diagnostics = true
-    vim.api.nvim_create_autocmd("CursorHold", {
-        group = vim.api.nvim_create_augroup("DiagnosticsFloat", { clear = true }),
-        callback = function()
-            if vim.g.show_diagnostics then
-                vim.diagnostic.open_float(nil, {
-                    border = "single",
-                    focusable = false,
-                })
-            end
-        end,
-    })
-
-    -- diagnostic のフロート表示を切り替えるコマンド
+    -- diagnostic の virtual_lines 表示を切り替える
     vim.keymap.set("n", "<leader>d", function()
-        vim.g.show_diagnostics = not vim.g.show_diagnostics
-        vim.notify(string.format("Show Diagnostic: %s", vim.g.show_diagnostics))
+        local enabled = vim.diagnostic.config().virtual_lines ~= false
+        vim.diagnostic.config({ virtual_lines = (not enabled) and diagnostic_virtual_lines or false })
+        vim.notify(string.format("Show Diagnostic: %s", not enabled))
     end, {
-        desc = "Toggle diagnostic float",
+        desc = "Toggle diagnostic virtual lines",
     })
 
     -- LSP がアタッチされたときに keybindings を設定
