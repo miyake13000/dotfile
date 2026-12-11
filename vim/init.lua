@@ -336,7 +336,7 @@ require('lazy').setup({
     {
         -- lua 製 status line
         'nvim-lualine/lualine.nvim',
-        lazy = false,
+        event = 'VeryLazy',
         dependencies = {
             'nvim-tree/nvim-web-devicons'
         },
@@ -570,7 +570,7 @@ require('lazy').setup({
         -- buffer line プラグイン
         'akinsho/bufferline.nvim',
         cond = not IsLightMode,
-        event = 'VimEnter',
+        event = 'VeryLazy',
         dependencies = { 'nvim-tree/nvim-web-devicons' },
         opts = {
             options = { separator_style = 'padded_slant' }
@@ -594,6 +594,24 @@ require('lazy').setup({
         ft = { "markdown" },
         opts = {
             file_types = { "markdown" },
+            code = {
+                border = 'thin',
+            },
+            heading = {
+                show_underline = true,
+            },
+            pipe_table = {
+                wrap = false,
+            },
+            -- カーソル行も描画したままにする (スクロールバグ対策)
+            anti_conceal = {
+                enabled = false,
+            },
+            win_options = {
+                concealcursor = {
+                    rendered = 'nc',
+                },
+            },
         },
     }, {
         -- mode にあわせて CursorLineNr の highlight を変更する
